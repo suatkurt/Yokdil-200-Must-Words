@@ -15,46 +15,56 @@ jobs:
 
     steps:
       - name: Depoyu Indir
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Telefondan Tek ZIP Yuklendiyse Otomatik Ac
+      - name: ZIP Paketini Ac ve Bagimliliklari Onar
         run: |
           if [ ! -f "settings.gradle.kts" ]; then
-            ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1 || true)
-            if [ -n "$ZIP_FILE" ]; then
-              unzip -o "$ZIP_FILE"
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1 || true)
+            if [ -z "$ZIP_FILE" ]; then
+              echo "HATA: Depoda settings.gradle.kts veya .zip dosyasi bulunamadi! Lutfen ZIP dosyasini depoya yukleyin."
+              exit 1
             fi
+            unzip -o "$ZIP_FILE" -x ".github/*"
+          fi
+          if ! grep -q "material-icons-core" app/build.gradle.kts; then
+            sed -i 's|implementation("androidx.compose.material3:material3")|implementation("androidx.compose.foundation:foundation")\n    implementation("androidx.compose.animation:animation")\n    implementation("androidx.compose.material:material-icons-core")\n    implementation("androidx.compose.material3:material3")|' app/build.gradle.kts
           fi
 
       - name: JDK 17 Kur
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Android SDK Kur
-        uses: android-actions/setup-android@v3
+      - name: Android SDK Lisanslarini Onayla
+        run: |
+          SDKMGR=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          fi
 
       - name: Gradle 8.7 Kur
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.7'
 
       - name: Kurulabilir APK Derle
         run: |
-          gradle assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk YOKDIL_200_Kelime.apk
 
       - name: APK Dosyasini Artifacts Olarak Yukle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: YOKDIL-200-Android-APK
           path: YOKDIL_200_Kelime.apk
 
-      - name: Tek Tikla Indirilebilir Surum Yayinla
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: "YÖKDİL 200 Android Uygulaması (v1.0.${{ github.run_number }})"
-          body: "Telefonunuza kurmak için aşağıdaki YOKDIL_200_Kelime.apk dosyasına dokunun."
-          files: YOKDIL_200_Kelime.apk
+      - name: Surum Olarak Yayinla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" YOKDIL_200_Kelime.apk --clobber \
+            --title "YÖKDİL 200 Android Uygulaması ($TAG)" \
+            --notes "Telefonunuza kurmak için aşağıdaki YOKDIL_200_Kelime.apk dosyasına dokunun." || echo "Release adimi atlandi; APK dosyasini Artifacts bolumunden indirebilirsiniz."

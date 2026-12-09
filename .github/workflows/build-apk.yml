@@ -1,0 +1,60 @@
+name: YOKDIL 200 Android APK Derle
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Android APK Olustur
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu Indir
+        uses: actions/checkout@v4
+
+      - name: Telefondan Tek ZIP Yuklendiyse Otomatik Ac
+        run: |
+          if [ ! -f "settings.gradle.kts" ]; then
+            ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then
+              unzip -o "$ZIP_FILE"
+            fi
+          fi
+
+      - name: JDK 17 Kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Android SDK Kur
+        uses: android-actions/setup-android@v3
+
+      - name: Gradle 8.7 Kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Kurulabilir APK Derle
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk YOKDIL_200_Kelime.apk
+
+      - name: APK Dosyasini Artifacts Olarak Yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: YOKDIL-200-Android-APK
+          path: YOKDIL_200_Kelime.apk
+
+      - name: Tek Tikla Indirilebilir Surum Yayinla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: "YÖKDİL 200 Android Uygulaması (v1.0.${{ github.run_number }})"
+          body: "Telefonunuza kurmak için aşağıdaki YOKDIL_200_Kelime.apk dosyasına dokunun."
+          files: YOKDIL_200_Kelime.apk
